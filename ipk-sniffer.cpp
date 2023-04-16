@@ -1,8 +1,11 @@
 #include <iostream>
+#include <string>
 #include <getopt.h>
 #include <stdbool.h>
-#include <string>
+#include <pcap.h>
 using namespace std;
+
+#define ONE_SECOND 1000
 
 class Convert
 {
@@ -52,8 +55,8 @@ class Arg
         int argc;
         char** argv;
     public:
-        string interface = "";
-        int port = 0;
+        const char* interface = "";
+        int port = -1;
         int count = 1;
         bool tcp = false;
         bool udp = false;
@@ -77,7 +80,7 @@ class Arg
                 int this_option_optind = optind ? optind : 1;
                 int option_index = 0;
                 static struct option long_options[] = {
-                    {"interface", required_argument, 0, 'i'},
+                    {"interface", optional_argument, 0, 'i'},
                     {"tcp",       no_argument,       0, 't'},
                     {"udp",       no_argument,       0, 'u'},
                     {"arp",       no_argument,       0, 'a'},
@@ -89,17 +92,28 @@ class Arg
                     {0,           0,                 0,  0 }
                 };
 
-                c = getopt_long(argc, argv, "i:p:tun:",
+                c = getopt_long(argc, argv, "i::p:tun:",
                         long_options, &option_index);
                 if (c == -1)
                     break;
 
                 switch (c) {
                     case 'i':
-                        this->interface = optarg;
-                        cout << "option i with value: " << optarg << endl;
+// from: https://stackoverflow.com/questions/40594208/getopt-long-option-with-optional-argument
+// author: ad absurdum
+// answered Nov 14, 2016 at 18:53
+// edited Jun 20, 2020 at 9:12
+                        if (optarg == NULL && argv[optind] != NULL
+                            && argv[optind][0] != '-') { // not an option
+                            this->interface = argv[optind];
+                            cout << "option i with value: " << argv[optind] << endl;
+                            ++optind;
+                        } else {  // handle case of argument immediately after option
+                            this->interface = optarg;
+                            cout << "option i with value: " << optarg << endl;
+                        }
                         break;
-
+// end of citation
                     case 'p':
                         this->port = Convert::strtoint(optarg, 0, 65535);
                         cout << "option p with value: " << optarg << endl;
@@ -159,12 +173,66 @@ class Arg
             }
         }
 
+        void check_opt(){
+            if(port > -1 && !(tcp || udp)){
+                cerr << "Port number cannot be specified without tcp or udp protocol!" << endl;
+                exit(EXIT_FAILURE);
+            }
+            else if(this->interface == "" && (port > -1||this->count > 1 || tcp || udp || arp || icmp4 ||
+                                              icmp6 || ndp || igmp || mld)){
+                cerr << "Interface was not specified but other options were specified!" << endl;
+                exit(EXIT_FAILURE);
+            }
+        }
+        
+
+};
+
+class Sniffer
+{   
+    public:
+        static void list_intefaces(){
+            char errbuf[PCAP_ERRBUF_SIZE];
+            pcap_if_t* list;
+            if(pcap_findalldevs(&list, errbuf) != PCAP_ERROR){
+                pcap_if_t* tmp = list;
+                cout << "Interfaces:\n";
+                while(tmp){
+                    cout << tmp->name << endl;
+                    tmp = tmp->next;
+                }
+                pcap_freealldevs(list);
+            }
+            else{
+                cerr << errbuf << endl;
+                pcap_freealldevs(list);
+                exit(EXIT_FAILURE);
+            }
+            
+        }
+        static void sniff(Arg args){
+            pcap_t *handle;
+            char errbuf[PCAP_ERRBUF_SIZE];
+
+            handle = pcap_open_live(args.interface, BUFSIZ, 1, ONE_SECOND, errbuf);
+            if (handle == NULL) {
+                cerr << "Could not open interface " << args.interface << ": " <<  errbuf << endl;
+                exit(EXIT_FAILURE);
+            }
+        } 
+
 };
 
 int main(int argc, char* argv[])
 {
     Arg argpars = Arg(argc, argv);
     argpars.parse();
+    argpars.check_opt();
+    if(argpars.interface == ""){
+        Sniffer::list_intefaces();
+        exit(EXIT_SUCCESS);
+    }
+    Sniffer::sniff(argpars);
 
     exit(EXIT_SUCCESS);
 }

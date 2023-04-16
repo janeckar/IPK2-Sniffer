@@ -33,6 +33,8 @@
 *.app
 ipk-sniffer
 
+# VS code
+.vscode/
 # ---> CMake
 #CMakeLists.txt.user
 #CMakeCache.txt

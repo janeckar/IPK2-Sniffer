@@ -1,2 +1,2 @@
 all:
-	g++ -std=c++11 ipk-sniffer.cpp -o ipk-sniffer
+	g++ -std=c++11 ipk-sniffer.cpp -lpcap -o ipk-sniffer
