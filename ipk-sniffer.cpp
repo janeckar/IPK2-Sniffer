@@ -210,6 +210,7 @@ class Sniffer
             }
             
         }
+        
         static void sniff(Arg args){
             pcap_t *handle;
             char errbuf[PCAP_ERRBUF_SIZE];
@@ -217,6 +218,11 @@ class Sniffer
             handle = pcap_open_live(args.interface, BUFSIZ, 1, ONE_SECOND, errbuf);
             if (handle == NULL) {
                 cerr << "Could not open interface " << args.interface << ": " <<  errbuf << endl;
+                exit(EXIT_FAILURE);
+            }
+
+            if (pcap_datalink(handle) != DLT_EN10MB) {
+                cerr << "Interface " << args.interface << " does not support ethernet headers" << endl;
                 exit(EXIT_FAILURE);
             }
         } 
