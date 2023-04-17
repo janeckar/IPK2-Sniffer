@@ -1,4 +1,5 @@
 #include <iostream>
+#include <cstring>
 #include <string>
 #include <getopt.h>
 #include <stdbool.h>
@@ -189,7 +190,60 @@ class Arg
 };
 
 class Sniffer
-{   
+{   private:
+        static const char* create_filter_str(Arg args){
+            string filter = "";
+            if(args.tcp){
+                filter.append("tcp ");
+                if(args.port > -1){
+                    filter.append("port %d ", args.port);
+                }
+            }
+            if(args.udp){
+                if(!filter.empty()){
+                    filter.append("or ");
+                }
+                filter.append("udp ");
+                if(args.port > -1){
+                    filter.append("port %d ", args.port);
+                }
+            }
+            if(args.icmp4){
+                if(!filter.empty()){
+                    filter.append("or ");
+                }
+                filter.append("ip proto 1 ");
+            }
+            if(args.icmp6){
+                if(!filter.empty()){
+                    filter.append("or ");
+                }
+                filter.append("ip6 proto 58 ");
+            }
+            if(args.igmp){
+                if(!filter.empty()){
+                    filter.append("or ");
+                }
+                filter.append("ip proto igmp ");
+            }
+            if(args.mld){
+                if(!filter.empty()){
+                    filter.append("or ");
+                }
+                filter.append("ip6 proto 130 or ip6 proto 131 or ip6 proto 132 ");
+            }
+            if(args.ndp){
+                if(!filter.empty()){
+                    filter.append("or ");
+                }
+                filter.append("ip6 proto 133 or ip6 proto 134 or ip6 proto 135 or ip6 proto 136 or ip6 proto 137 ");
+            }
+            if(!filter.empty()){
+                filter.pop_back();
+            }
+            return filter.c_str();
+        }
+        
     public:
         static void list_intefaces(){
             char errbuf[PCAP_ERRBUF_SIZE];
@@ -225,6 +279,10 @@ class Sniffer
                 cerr << "Interface " << args.interface << " does not support ethernet headers" << endl;
                 exit(EXIT_FAILURE);
             }
+
+            const char* filter = create_filter_str(args);
+
+            
         } 
 
 };
