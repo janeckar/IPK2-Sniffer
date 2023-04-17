@@ -16,6 +16,7 @@ using namespace std;
 
 #define ONE_SECOND 1000
 #define SIZE_ETHERNET 14
+#define IP_HL(ip) (((ip)->ip_hl) & 0x0f)
 
 class Convert
 {
@@ -117,62 +118,50 @@ class Arg
                         if (optarg == NULL && argv[optind] != NULL
                             && argv[optind][0] != '-') { // not an option
                             this->interface = argv[optind];
-                            cout << "option i with value: " << argv[optind] << endl;
                             ++optind;
                         } else if (optarg != NULL){  // handle case of argument immediately after option
                             this->interface = optarg;
-                            cout << "option i with value: " << optarg << endl;
                         }
                         break;
 // end of citation
                     case 'p':
                         this->port = Convert::strtoint(optarg, 0, 65535);
-                        cout << "option p with value: " << optarg << endl;
                         break;
 
                     case 't':
                         this->tcp = true;
-                        cout << "option tcp protocol was specified" << endl;
                         break;
 
                     case 'u':
                         this->udp = true;
-                        cout << "option udp protocol was specified" << endl;
                         break;
 
                     case 'a':
                         this->arp = true;
-                        cout << "option arp was specified" << endl;
                         break;
 
                     case 'f':
                         this->icmp4 = true;
-                        cout << "option icmp4 was specified" << endl;
                         break;
 
                     case 's':
                         this->icmp6 = true;
-                        cout << "option icmp6 was specified" << endl;
                         break;
 
                     case 'd':
                         this->ndp = true;
-                        cout << "option ndp was specified" << endl;
                         break;
 
                     case 'g':
                         this->igmp = true;
-                        cout << "option igmp was specified" << endl;
                         break;
 
                     case 'm':
                         this->mld = true;
-                        cout << "option mld was specified" << endl;
                         break;
 
                     case 'n':
                         this->count = Convert::strtoint(optarg);
-                        cout << "option n with value: " << optarg << endl;
                         break;
 
                     case '?':
@@ -276,6 +265,7 @@ class Sniffer
         }
         
         static void sniff(Arg args){
+            //// modified from: https://www.tcpdump.org/pcap.html, viewed: Apr 17, 2023
             bpf_u_int32 mask;
 	        bpf_u_int32 net;                // our ip adress
             pcap_t *handle;
@@ -311,36 +301,60 @@ class Sniffer
 		        cerr << "Could not set filter " << filter << ": " << pcap_geterr(handle) << endl;
 		        exit(EXIT_FAILURE);
 	        }
-            
+            //// end of citation 
+
             // Grab packets
             for(int i = 0; i < args.count; i++){
-            packet = pcap_next(handle, &header);
-	        // Print time stamp
-            char buf[80];
-            struct tm ts;
-            ts = *localtime(&header.ts.tv_sec);
-            strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &ts);
-            printf("timestamp: %s.%06ld\n", buf, header.ts.tv_usec);
+                packet = pcap_next(handle, &header);
+                // Print time stamp
+                char buf[80];
+                struct tm ts;
+                ts = *localtime(&header.ts.tv_sec);
+                strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &ts);
+                printf("timestamp: %s.%06ld\n", buf, header.ts.tv_usec);
 
-            // print MAC adresses
-            const ethhdr *ethernet; /* The ethernet header */
-            ethernet = (ethhdr*)(packet);
-            // src MAC
-            const unsigned char* source = ethernet->h_source;
-            printf("src MAC: %02x:%02x:%02x:%02x:%02x:%02x\n", source[0], source[1], source[2], source[3], source[4], source[5]);
-            // dst MAC
-            const unsigned char* dest = ethernet->h_dest;
-            printf("dest MAC: %02x:%02x:%02x:%02x:%02x:%02x\n", dest[0], dest[1], dest[2], dest[3], dest[4], dest[5]);
+                // print MAC adresses
+                const ethhdr *ethernet; /* The ethernet header */
+                ethernet = (ethhdr*)(packet);
+                // src MAC
+                const unsigned char* source = ethernet->h_source;
+                printf("src MAC: %02x:%02x:%02x:%02x:%02x:%02x\n", source[0], source[1], source[2], source[3], source[4], source[5]);
+                // dst MAC
+                const unsigned char* dest = ethernet->h_dest;
+                printf("dest MAC: %02x:%02x:%02x:%02x:%02x:%02x\n", dest[0], dest[1], dest[2], dest[3], dest[4], dest[5]);
 
-            // Print frame length
-            printf("frame length: %d bytes\n", header.caplen);
-            // src IP
-            // dst IP
-            // src port
-            // dst port
+                // Print frame length
+                printf("frame length: %d bytes\n", header.caplen);
 
-            //print raw bytes
+                // get IPv4 or IPv6
+                ip *ip4 = (ip*)(packet + SIZE_ETHERNET);
+                unsigned int ip_version = ip4->ip_v;
+                if(ip_version == 4){
+                    //// from: https://www.tcpdump.org/pcap.html, viewed: Apr 17, 2023
+                    unsigned int ip_size = IP_HL(ip4)*4;
+                    if (ip_size < 20) {
+                        fprintf(stderr, "Invalid IP header length: %u bytes\n", ip_size);
+                        exit(EXIT_FAILURE);
+                    }
+                    //// end of citation
+                    char ip4_str[INET_ADDRSTRLEN];
+                    // src ip
+                    inet_ntop(AF_INET, &(ip4->ip_src), ip4_str, INET_ADDRSTRLEN);
+                    printf("src IP: %s\n", ip4_str);
+                    // dest ip
+                    inet_ntop(AF_INET, &(ip4->ip_dst), ip4_str, INET_ADDRSTRLEN);
+                    printf("dest IP: %s\n", ip4_str);
+                }
+                else if(ip_version == 6){
+                    printf("pactet version 6\n");
+                }
 
+                // src port
+                // dst port
+
+                //print raw bytes
+
+                cout << endl;
             }
             
             pcap_close(handle);
@@ -353,11 +367,11 @@ int main(int argc, char* argv[])
     Arg argpars = Arg(argc, argv);
     argpars.parse();
     argpars.check_opt();
-    cout << argpars.interface << endl;
     if(argpars.interface == ""){
         Sniffer::list_intefaces();
         exit(EXIT_SUCCESS);
     }
+    cout << endl;
     Sniffer::sniff(argpars);
 
     exit(EXIT_SUCCESS);
