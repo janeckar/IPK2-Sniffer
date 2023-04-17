@@ -5,9 +5,17 @@
 #include <stdbool.h>
 #include <pcap.h>
 #include <time.h>
+#include <netinet/ether.h>
+#include <netinet/icmp6.h>
+#include <netinet/ip6.h>
+#include <netinet/ip_icmp.h>
+#include <netinet/tcp.h>
+#include <netinet/udp.h>
+#include <netinet/igmp.h>
 using namespace std;
 
 #define ONE_SECOND 1000
+#define SIZE_ETHERNET 14
 
 class Convert
 {
@@ -305,15 +313,24 @@ class Sniffer
 	        }
             
             // Grab packets
-            char buf[80];
             for(int i = 0; i < args.count; i++){
             packet = pcap_next(handle, &header);
-	        // Print time stamp 
-            strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &header.ts.tv_sec);
+	        // Print time stamp
+            char buf[80];
+            struct tm ts;
+            ts = *localtime(&header.ts.tv_sec);
+            strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &ts);
             printf("timestamp: %s.%06ld\n", buf, header.ts.tv_usec);
-            // src MAC
-            // dst MAC
 
+            // print MAC adresses
+            const ethhdr *ethernet; /* The ethernet header */
+            ethernet = (ethhdr*)(packet);
+            // src MAC
+            const unsigned char* source = ethernet->h_source;
+            printf("src MAC: %02x:%02x:%02x:%02x:%02x:%02x\n", source[0], source[1], source[2], source[3], source[4], source[5]);
+            // dst MAC
+            const unsigned char* dest = ethernet->h_dest;
+            printf("dest MAC: %02x:%02x:%02x:%02x:%02x:%02x\n", dest[0], dest[1], dest[2], dest[3], dest[4], dest[5]);
 
             // Print frame length
             printf("frame length: %d bytes\n", header.caplen);
