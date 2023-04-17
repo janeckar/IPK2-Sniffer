@@ -4,6 +4,7 @@
 #include <getopt.h>
 #include <stdbool.h>
 #include <pcap.h>
+#include <time.h>
 using namespace std;
 
 #define ONE_SECOND 1000
@@ -272,6 +273,8 @@ class Sniffer
             pcap_t *handle;
             char errbuf[PCAP_ERRBUF_SIZE];
             struct bpf_program fp;          // compiled filter
+            struct pcap_pkthdr header;
+	        const u_char *packet;		    // actual packet
 
             if (pcap_lookupnet(args.interface, &net, &mask, errbuf) == PCAP_ERROR){
 		        cerr << "Could not get netmask for interface " << args.interface << ": " << errbuf << endl;
@@ -300,8 +303,28 @@ class Sniffer
 		        cerr << "Could not set filter " << filter << ": " << pcap_geterr(handle) << endl;
 		        exit(EXIT_FAILURE);
 	        }
-            // Grab packets
             
+            // Grab packets
+            char buf[80];
+            for(int i = 0; i < args.count; i++){
+            packet = pcap_next(handle, &header);
+	        // Print time stamp 
+            strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%S", &header.ts.tv_sec);
+            printf("timestamp: %s.%06ld\n", buf, header.ts.tv_usec);
+            // src MAC
+            // dst MAC
+
+
+            // Print frame length
+            printf("frame length: %d bytes\n", header.caplen);
+            // src IP
+            // dst IP
+            // src port
+            // dst port
+
+            //print raw bytes
+
+            }
             
             pcap_close(handle);
         } 
