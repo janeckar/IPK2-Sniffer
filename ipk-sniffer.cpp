@@ -104,12 +104,13 @@ class Arg
 // author: ad absurdum
 // answered Nov 14, 2016 at 18:53
 // edited Jun 20, 2020 at 9:12
+// used and modified by Radek Jančka Apr 17, 2023
                         if (optarg == NULL && argv[optind] != NULL
                             && argv[optind][0] != '-') { // not an option
                             this->interface = argv[optind];
                             cout << "option i with value: " << argv[optind] << endl;
                             ++optind;
-                        } else {  // handle case of argument immediately after option
+                        } else if (optarg != NULL){  // handle case of argument immediately after option
                             this->interface = optarg;
                             cout << "option i with value: " << optarg << endl;
                         }
@@ -266,8 +267,17 @@ class Sniffer
         }
         
         static void sniff(Arg args){
+            bpf_u_int32 mask;
+	        bpf_u_int32 net;                // our ip adress
             pcap_t *handle;
             char errbuf[PCAP_ERRBUF_SIZE];
+            struct bpf_program fp;          // compiled filter
+
+            if (pcap_lookupnet(args.interface, &net, &mask, errbuf) == PCAP_ERROR){
+		        cerr << "Could not get netmask for interface " << args.interface << ": " << errbuf << endl;
+		        net = 0;
+                mask = 0;
+	        }
 
             handle = pcap_open_live(args.interface, BUFSIZ, 1, ONE_SECOND, errbuf);
             if (handle == NULL) {
@@ -275,14 +285,25 @@ class Sniffer
                 exit(EXIT_FAILURE);
             }
 
-            if (pcap_datalink(handle) != DLT_EN10MB) {
+            if (pcap_datalink(handle) != DLT_EN10MB){
                 cerr << "Interface " << args.interface << " does not support ethernet headers" << endl;
                 exit(EXIT_FAILURE);
             }
 
             const char* filter = create_filter_str(args);
 
+            if (pcap_compile(handle, &fp, filter, 0, net) == PCAP_ERROR){
+		        cerr << "Could not parse filter:: " << filter << " :: " << pcap_geterr(handle) << endl;
+		        exit(EXIT_FAILURE);
+	        }
+            if (pcap_setfilter(handle, &fp) == PCAP_ERROR) {
+		        cerr << "Could not set filter " << filter << ": " << pcap_geterr(handle) << endl;
+		        exit(EXIT_FAILURE);
+	        }
+            // Grab packets
             
+            
+            pcap_close(handle);
         } 
 
 };
@@ -292,6 +313,7 @@ int main(int argc, char* argv[])
     Arg argpars = Arg(argc, argv);
     argpars.parse();
     argpars.check_opt();
+    cout << argpars.interface << endl;
     if(argpars.interface == ""){
         Sniffer::list_intefaces();
         exit(EXIT_SUCCESS);
